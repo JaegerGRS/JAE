@@ -7,18 +7,12 @@ from typing import Any
 import yaml
 from pydantic import BaseModel, Field
 
-from backend.core.constants import APP_NAME, DEFAULT_BIND_HOST, DEFAULT_BIND_PORT
-
-
-class ServerConfig(BaseModel):
-    host: str = DEFAULT_BIND_HOST
-    port: int = DEFAULT_BIND_PORT
-    allow_lan: bool = False
+from backend.core.constants import APP_NAME
 
 
 class InferenceConfig(BaseModel):
-    provider: str = "llamacpp"
-    openai_base_url: str = "http://127.0.0.1:8080/v1"
+    provider: str = "ollama"
+    openai_base_url: str = "http://127.0.0.1:11434/v1"
     api_key: str | None = None
     request_timeout_seconds: int = 120
 
@@ -42,18 +36,22 @@ class DownloadConfig(BaseModel):
     max_concurrent_downloads: int = 1
 
 
+class NetworkConfig(BaseModel):
+    allow_internet_research: bool = False
+    allow_model_downloads: bool = True
+
+
 class AppConfig(BaseModel):
     app_name: str = APP_NAME
     environment: str = "development"
     debug: bool = False
-    version: str = "0.0.1"
+    version: str = "0.3.0"
     node_id: str = "JAE-MAIN"
-    bind_localhost_only: bool = True
-    server: ServerConfig = Field(default_factory=ServerConfig)
     inference: InferenceConfig = Field(default_factory=InferenceConfig)
     paths: PathsConfig = Field(default_factory=PathsConfig)
     backup: BackupConfig = Field(default_factory=BackupConfig)
     downloads: DownloadConfig = Field(default_factory=DownloadConfig)
+    network: NetworkConfig = Field(default_factory=NetworkConfig)
 
 
 class ConfigLoader:
@@ -70,10 +68,7 @@ class ConfigLoader:
         merged = self._deep_merge(merged, user_local)
         merged = self._apply_env_overrides(merged)
 
-        cfg = AppConfig.model_validate(merged)
-        if cfg.bind_localhost_only:
-            cfg.server.host = "127.0.0.1"
-        return cfg
+        return AppConfig.model_validate(merged)
 
     def _read_yaml(self, path: Path, optional: bool = False) -> dict[str, Any]:
         if optional and not path.exists():
@@ -103,8 +98,6 @@ class ConfigLoader:
             "JAE_AI_ENV": ("environment",),
             "JAE_AI_DEBUG": ("debug",),
             "JAE_AI_NODE_ID": ("node_id",),
-            "JAE_AI_HOST": ("server", "host"),
-            "JAE_AI_PORT": ("server", "port"),
             "JAE_AI_INFERENCE_PROVIDER": ("inference", "provider"),
             "JAE_AI_OPENAI_BASE_URL": ("inference", "openai_base_url"),
             "JAE_AI_OPENAI_API_KEY": ("inference", "api_key"),
@@ -113,6 +106,8 @@ class ConfigLoader:
             "JAE_AI_BACKUP_KEY_FILE": ("backup", "key_file"),
             "JAE_AI_BACKUP_SIGNING_KEY_FILE": ("backup", "signing_key_file"),
             "JAE_AI_BACKUP_EXPORT_DIR": ("backup", "export_dir"),
+            "JAE_AI_ALLOW_INTERNET_RESEARCH": ("network", "allow_internet_research"),
+            "JAE_AI_ALLOW_MODEL_DOWNLOADS": ("network", "allow_model_downloads"),
         }
         for env_name, path in env_map.items():
             value = os.getenv(env_name)

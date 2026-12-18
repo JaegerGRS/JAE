@@ -1,6 +1,6 @@
 [package]
 name = "jae-ai"
-version = "0.0.1"
+version = "0.3.0"
 description = "JAE desktop shell"
 authors = ["JAE"]
 license = "Proprietary"
@@ -19,3 +19,8 @@ dirs = "6"
 
 [features]
 default = []
+
+# Debuginfo is disabled for dev builds: the machine's MSVC PDB toolchain
+# (mspdbcore.dll) is damaged, and link.exe only needs it when /DEBUG is set.
+[profile.dev]
+debug = false

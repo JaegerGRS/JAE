@@ -43,11 +43,30 @@ class ModelDownloadManager:
     def refresh_manifest(self, manifest: ModelManifest) -> None:
         self.manifest = manifest
 
+    def get_storage_status(self) -> dict[str, object]:
+        total_bytes = 0
+        installed_count = 0
+        for model in self.manifest.models:
+            target = self.models_dir / model.filename
+            partial = self.models_dir / f"{model.filename}.part"
+            if target.is_file():
+                total_bytes += target.stat().st_size
+                installed_count += 1
+            if partial.is_file():
+                total_bytes += partial.stat().st_size
+        return {
+            "directory": str(self.models_dir),
+            "installed_count": installed_count,
+            "total_bytes": total_bytes,
+        }
+
     def list_model_status(self) -> list[dict[str, object]]:
         rows: list[dict[str, object]] = []
         for model in self.manifest.models:
             target = self.models_dir / model.filename
             exists = target.exists()
+            partial = self.models_dir / f"{model.filename}.part"
+            partial_size = partial.stat().st_size if partial.is_file() else 0
             checksum_ok = None
             if exists and model.sha256 and not model.sha256.startswith("REPLACE_"):
                 checksum_ok = self._compute_sha256(target) == model.sha256.lower()
@@ -58,7 +77,9 @@ class ModelDownloadManager:
                     "filename": model.filename,
                     "exists": exists,
                     "size": target.stat().st_size if exists else 0,
+                    "partial_size": partial_size,
                     "checksum_ok": checksum_ok,
+                    "managed_by_ollama": model.download_url.startswith("ollama://"),
                 }
             )
         return rows
@@ -68,6 +89,20 @@ class ModelDownloadManager:
         existing = self._find_active_job_for_model(model_id)
         if existing is not None:
             return existing
+        model = self._find_model(model_id)
+        for previous in reversed(list(self.jobs.values())):
+            if previous.model_id == model_id and previous.status in {"cancelled", "failed", "interrupted"}:
+                partial = self.models_dir / f"{model.filename}.part"
+                if partial.exists():
+                    previous.status = "queued"
+                    previous.cancel_requested = False
+                    previous.error = ""
+                    previous.downloaded_bytes = partial.stat().st_size
+                    previous.updated_at = self._utc_now()
+                    self._queue.append(previous.job_id)
+                    self._persist_state()
+                    self._dispatch_queued_jobs()
+                    return previous
 
         job_id = str(uuid.uuid4())
         now = self._utc_now()
@@ -100,11 +135,23 @@ class ModelDownloadManager:
 
     def delete_model(self, model_id: str) -> dict[str, object]:
         model = self._find_model(model_id)
+        if model.download_url.startswith("ollama://"):
+            raise ValueError("This model is managed by Ollama and must be removed with Ollama.")
+        if self._find_active_job_for_model(model_id) is not None:
+            raise ValueError("Cancel the active download before deleting this model.")
         target = self.models_dir / model.filename
-        if target.exists():
-            target.unlink()
-            return {"deleted": True, "model_id": model_id}
-        return {"deleted": False, "model_id": model_id, "message": "file not found"}
+        partial = self.models_dir / f"{model.filename}.part"
+        freed_bytes = 0
+        for path in (target, partial):
+            if path.is_file():
+                freed_bytes += path.stat().st_size
+                path.unlink()
+        return {
+            "deleted": bool(freed_bytes),
+            "model_id": model_id,
+            "freed_bytes": freed_bytes,
+            "message": "Model files removed from JAE storage." if freed_bytes else "Model files not found.",
+        }
 
     async def _download(self, job: DownloadJob, model: ModelSpec) -> None:
         tmp = self.models_dir / f"{model.filename}.part"
@@ -151,6 +198,7 @@ class ModelDownloadManager:
                 if model.sha256 and not model.sha256.startswith("REPLACE_"):
                     digest = self._compute_sha256(tmp)
                     if digest != model.sha256.lower():
+                        tmp.unlink(missing_ok=True)
                         job.status = "failed"
                         job.error = "checksum mismatch"
                         job.updated_at = self._utc_now()

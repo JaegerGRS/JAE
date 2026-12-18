@@ -1,18 +1,12 @@
 app_name: JAE
 environment: development
 debug: false
-version: 0.0.1
+version: 0.3.0
 node_id: JAE-MAIN
-bind_localhost_only: true
-
-server:
-  host: 127.0.0.1
-  port: 8000
-  allow_lan: false
 
 inference:
-  provider: llamacpp
-  openai_base_url: http://127.0.0.1:8080/v1
+  provider: ollama
+  openai_base_url: http://127.0.0.1:11434/v1
   api_key: null
   request_timeout_seconds: 120
 
@@ -31,3 +25,7 @@ backup:
 
 downloads:
   max_concurrent_downloads: 1
+
+network:
+  allow_internet_research: false
+  allow_model_downloads: true

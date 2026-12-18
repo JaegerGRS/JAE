@@ -14,6 +14,8 @@ export type ModelInfo = {
   name: string;
   description: string;
   source: string;
+  download_url?: string;
+  filename?: string;
   parameter_count: string;
   quantization: string;
   required_ram_gb: number;

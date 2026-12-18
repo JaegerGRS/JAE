@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { getConversations } from "../services/api";
 
@@ -10,6 +11,7 @@ type ConversationItem = {
 };
 
 export function ConversationsPage() {
+  const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>("");
   const [count, setCount] = useState(0);
@@ -48,6 +50,7 @@ export function ConversationsPage() {
                   <th>Title</th>
                   <th>Updated</th>
                   <th>Created</th>
+                  <th>Open</th>
                 </tr>
               </thead>
               <tbody>
@@ -57,6 +60,11 @@ export function ConversationsPage() {
                     <td>{item.title}</td>
                     <td>{new Date(item.updated_at).toLocaleString()}</td>
                     <td>{new Date(item.created_at).toLocaleString()}</td>
+                    <td>
+                      <button type="button" onClick={() => navigate(`/conversations/${item.id}`)}>
+                        Open chat
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>

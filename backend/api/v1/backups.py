@@ -4,7 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from backend.api.dependencies import get_backup_service, get_database_session
+from backend.api.dependencies import get_backup_service, get_database_session, get_license_service
+from backend.licensing.service import LicenseService
 from backend.backup.service import BackupError
 from backend.core.schemas import ApiResponse
 from backend.database.models import BackupRecord
@@ -100,7 +101,9 @@ def restore_backup(request: RestoreBackupRequest, backup_service=Depends(get_bac
 
 
 @router.post("/export", response_model=ApiResponse)
-def export_backup(request: ExportBackupRequest, backup_service=Depends(get_backup_service), db: Session = Depends(get_database_session)) -> ApiResponse:
+def export_backup(request: ExportBackupRequest, backup_service=Depends(get_backup_service), db: Session = Depends(get_database_session), license_service: LicenseService = Depends(get_license_service)) -> ApiResponse:
+    if not license_service.has_feature("backup_export"):
+        raise HTTPException(status_code=402, detail="Encrypted backup export is a JAE Pro feature. Create and restore local backups in the free edition; activate JAE Pro to export copies off this device.")
     try:
         result = backup_service.export_backup(request.backup_name, request.destination_subdir)
         db.add(

@@ -1,0 +1,15 @@
+JAE END USER LICENSE AGREEMENT
+
+JAE is a native, local-first Windows application. It does not host an application server or expose a network API.
+
+Local AI: JAE sends prompts only to the local Ollama runtime installed on this device. Your chats and application data remain on this device unless you choose an optional feature that uses the internet.
+
+Voice: Voice input is disabled by default. You may enable or disable voice input at any time in Settings. Enabling it may use speech-recognition services provided by the operating system or WebView.
+
+Internet research: Internet research is disabled by default. When enabled by you, JAE may retrieve publicly available web pages to research the prompt you submit. Do not submit sensitive information for internet research.
+
+Updates and downloads: Automatic network updates and model downloads are disabled by default.
+
+License editions: JAE is distributed in a free edition and a paid Pro edition. Pro features (including internet research, model choice, portable USB storage, encrypted backup export, and the supporter badge) require activation with a valid license key purchased from the developer. License keys are verified offline on your device; activation does not send your key or usage data to any server. You may activate a license key on devices you personally use and may not resell, sublicense, or publicly share license keys.
+
+By installing or using JAE, you accept these terms.

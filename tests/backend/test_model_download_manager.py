@@ -9,6 +9,8 @@ from http.server import SimpleHTTPRequestHandler
 from pathlib import Path
 from socketserver import TCPServer
 
+import pytest
+
 from backend.models.download_manager import ModelDownloadManager
 from backend.models.schemas import ModelManifest, ModelSpec
 
@@ -83,6 +85,36 @@ def test_model_download_and_checksum(tmp_path: Path) -> None:
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_model_storage_reports_and_uninstalls_model_and_partial_bytes(tmp_path: Path) -> None:
+    models_dir = tmp_path / "models-storage"
+    manager = ModelDownloadManager(models_dir, _make_manifest("https://example.test/model.gguf", ""))
+    model_path = models_dir / "model-test.gguf"
+    partial_path = models_dir / "model-test.gguf.part"
+    model_path.write_bytes(b"installed model")
+    partial_path.write_bytes(b"partial bytes")
+
+    status = manager.get_storage_status()
+    rows = manager.list_model_status()
+    result = manager.delete_model("model-test")
+
+    assert status["installed_count"] == 1
+    assert status["total_bytes"] == len(b"installed model") + len(b"partial bytes")
+    assert rows[0]["partial_size"] == len(b"partial bytes")
+    assert result["deleted"] is True
+    assert result["freed_bytes"] == len(b"installed model") + len(b"partial bytes")
+    assert not model_path.exists()
+    assert not partial_path.exists()
+    assert manager.get_storage_status()["total_bytes"] == 0
+
+
+def test_ollama_models_cannot_be_uninstalled_from_jae_storage(tmp_path: Path) -> None:
+    manifest = _make_manifest("ollama://test-model:latest", "LOCAL_OLLAMA_MANAGED")
+    manager = ModelDownloadManager(tmp_path / "ollama-models", manifest)
+
+    with pytest.raises(ValueError, match="managed by Ollama"):
+        manager.delete_model("model-test")
 
 
 def test_download_queue_concurrency_and_persistence(tmp_path: Path) -> None:

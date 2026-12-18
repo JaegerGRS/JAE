@@ -1,0 +1,24 @@
+<svg width="340" height="120" viewBox="0 0 340 120" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc">
+  <title id="title">JAE Logo</title>
+  <desc id="desc">Stylized JAE wordmark with transparent background and a blue A center triangle</desc>
+
+  <defs>
+    <linearGradient id="jae-a-core" x1="169" y1="46" x2="169" y2="98" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2CC3FF"/>
+      <stop offset="1" stop-color="#1582FF"/>
+    </linearGradient>
+  </defs>
+
+  <!-- J -->
+  <path d="M12 18H92V40H64V76C64 90 55 99 43 99C31 99 22 91 22 80V74H0V82C0 104 17 118 43 118C69 118 86 104 86 76V18H12Z" fill="#E4ECFB"/>
+
+  <!-- A side strokes -->
+  <path d="M104 112L150 18H172L136 112H104Z" fill="#E4ECFB"/>
+  <path d="M166 18H188L234 112H202L166 18Z" fill="#E4ECFB"/>
+
+  <!-- A center triangle -->
+  <path d="M169 50L193 98H145L169 50Z" fill="url(#jae-a-core)"/>
+
+  <!-- E -->
+  <path d="M248 18H330V40H272V54H324V76H272V90H330V112H248V18Z" fill="#E4ECFB"/>
+</svg>

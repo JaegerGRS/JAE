@@ -1,11 +1,31 @@
 models:
+  - id: ollama-qwen2.5-coder-3b
+    runtime_model_id: qwen2.5-coder:3b
+    name: Qwen2.5 Coder 3B (Ollama)
+    description: Free local coding model installed via Ollama for VS Code assistance and app coding tasks.
+    source: Ollama
+    download_url: ollama://qwen2.5-coder:3b
+    filename: qwen2.5-coder-3b
+    sha256: LOCAL_OLLAMA_MANAGED
+    architecture: qwen2
+    parameter_count: 3b
+    quantization: Q4_K_M
+    required_ram_gb: 8
+    recommended_ram_gb: 16
+    required_vram_gb: 4
+    recommended_vram_gb: 6
+    context_limit: 4096
+    capabilities: [chat, coding, extraction]
+    backend_compatibility: [llamacpp, ollama]
+    priority: 1
+
   - id: tinyllama-1.1b-chat-v1.0-q4_k_m
     name: TinyLlama 1.1B Chat Q4_K_M
     description: Ultra-light chat model for lower VRAM devices and fast local responses.
     source: HuggingFace
-    download_url: https://huggingface.co/example/tinyllama-1.1b-chat-v1.0-gguf/resolve/main/tinyllama-1.1b-chat-v1.0-q4_k_m.gguf
+    download_url: https://huggingface.co/TheBloke/TinyLlama-1.1B-Chat-v1.0-GGUF/resolve/main/tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf
     filename: tinyllama-1.1b-chat-v1.0-q4_k_m.gguf
-    sha256: REPLACE_WITH_REAL_SHA256
+    sha256: 9fecc3b3cd76bba89d504f29b616eedf7da85b96540e490ca5824d3f7d2776a0
     architecture: llama
     parameter_count: 1.1b
     quantization: Q4_K_M
@@ -22,9 +42,9 @@ models:
     name: Phi-3.5 Mini Instruct Q4_K_M
     description: Balanced instruction-following model for general assistant use.
     source: HuggingFace
-    download_url: https://huggingface.co/example/phi-3.5-mini-instruct-gguf/resolve/main/phi-3.5-mini-instruct-q4_k_m.gguf
+    download_url: https://huggingface.co/bartowski/Phi-3.5-mini-instruct-GGUF/resolve/main/Phi-3.5-mini-instruct-Q4_K_M.gguf
     filename: phi-3.5-mini-instruct-q4_k_m.gguf
-    sha256: REPLACE_WITH_REAL_SHA256
+    sha256: e4165e3a71af97f1b4820da61079826d8752a2088e313af0c7d346796c38eff5
     architecture: phi
     parameter_count: 3.8b
     quantization: Q4_K_M
@@ -41,9 +61,9 @@ models:
     name: Qwen2.5 3B Instruct Q4_K_M
     description: Small general-purpose local model suitable for 16GB RAM machines.
     source: HuggingFace
-    download_url: https://huggingface.co/example/qwen2.5-3b-instruct-gguf/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf
+    download_url: https://huggingface.co/bartowski/Qwen2.5-3B-Instruct-GGUF/resolve/main/Qwen2.5-3B-Instruct-Q4_K_M.gguf
     filename: qwen2.5-3b-instruct-q4_k_m.gguf
-    sha256: REPLACE_WITH_REAL_SHA256
+    sha256: 9c9f56a391a3abbd5b89d0245bf6106081bcc3173119d4229235dd9d23253f94
     architecture: qwen2
     parameter_count: 3b
     quantization: Q4_K_M
@@ -60,9 +80,9 @@ models:
     name: Mistral 7B Instruct v0.3 Q4_K_M
     description: Strong all-around 7B model for higher quality local chat and reasoning.
     source: HuggingFace
-    download_url: https://huggingface.co/example/mistral-7b-instruct-v0.3-gguf/resolve/main/mistral-7b-instruct-v0.3-q4_k_m.gguf
+    download_url: https://huggingface.co/bartowski/Mistral-7B-Instruct-v0.3-GGUF/resolve/main/Mistral-7B-Instruct-v0.3-Q4_K_M.gguf
     filename: mistral-7b-instruct-v0.3-q4_k_m.gguf
-    sha256: REPLACE_WITH_REAL_SHA256
+    sha256: 1270d22c0fbb3d092fb725d4d96c457b7b687a5f5a715abe1e818da303e562b6
     architecture: mistral
     parameter_count: 7b
     quantization: Q4_K_M
@@ -79,9 +99,9 @@ models:
     name: Qwen2.5 Coder 3B Q4_K_M
     description: Coding-focused model for constrained hardware.
     source: HuggingFace
-    download_url: https://huggingface.co/example/qwen2.5-coder-3b-gguf/resolve/main/qwen2.5-coder-3b-q4_k_m.gguf
+    download_url: https://huggingface.co/bartowski/Qwen2.5-Coder-3B-Instruct-GGUF/resolve/main/Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf
     filename: qwen2.5-coder-3b-q4_k_m.gguf
-    sha256: REPLACE_WITH_REAL_SHA256
+    sha256: 3da3afe6cf5c674ac195803ea0dd6fee7e1c228c2105c1ce8c66890d1d4ab460
     architecture: qwen2
     parameter_count: 3b
     quantization: Q4_K_M
@@ -98,9 +118,9 @@ models:
     name: DeepSeek Coder 6.7B Instruct Q4_K_M
     description: Heavier coding model for stronger code synthesis and refactor quality.
     source: HuggingFace
-    download_url: https://huggingface.co/example/deepseek-coder-6.7b-instruct-gguf/resolve/main/deepseek-coder-6.7b-instruct-q4_k_m.gguf
+    download_url: https://huggingface.co/TheBloke/deepseek-coder-6.7B-instruct-GGUF/resolve/main/deepseek-coder-6.7b-instruct.Q4_K_M.gguf
     filename: deepseek-coder-6.7b-instruct-q4_k_m.gguf
-    sha256: REPLACE_WITH_REAL_SHA256
+    sha256: 92da6238854f2fa902d8b2ad79d548536af1d3ab06821f323bd5bbcea2013276
     architecture: deepseek
     parameter_count: 6.7b
     quantization: Q4_K_M
@@ -117,9 +137,9 @@ models:
     name: Nomic Embed Text v1.5 Q8_0
     description: Local embedding model for future RAG.
     source: HuggingFace
-    download_url: https://huggingface.co/example/nomic-embed-text-gguf/resolve/main/nomic-embed-text-v1.5-q8_0.gguf
+    download_url: https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF/resolve/main/nomic-embed-text-v1.5.Q8_0.gguf
     filename: nomic-embed-text-v1.5-q8_0.gguf
-    sha256: REPLACE_WITH_REAL_SHA256
+    sha256: 3e24342164b3d94991ba9692fdc0dd08e3fd7362e0aacc396a9a5c54a544c3b7
     architecture: bert
     parameter_count: 0.1b
     quantization: Q8_0

@@ -21,6 +21,7 @@ TaskType = Literal["FAST", "GENERAL", "REASONING", "CODING", "VISION", "EMBEDDIN
 
 class ModelSpec(BaseModel):
     id: str
+    runtime_model_id: str | None = None
     name: str
     description: str
     source: str

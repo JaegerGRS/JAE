@@ -1,13 +1,20 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::fs;
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::Mutex;
 
 use tauri::Manager;
 
-struct BackendState(Mutex<Option<Child>>);
+struct NativeBackend {
+    child: Child,
+    stdin: ChildStdin,
+    stdout: BufReader<ChildStdout>,
+}
+
+struct BackendState(Mutex<Option<NativeBackend>>);
 
 fn copy_dir_all(source: &Path, target: &Path) -> Result<(), String> {
     if !source.exists() {
@@ -48,7 +55,7 @@ fn ensure_app_runtime(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(app_data_dir)
 }
 
-fn spawn_backend(app: &tauri::AppHandle) -> Result<Child, String> {
+fn spawn_backend(app: &tauri::AppHandle) -> Result<NativeBackend, String> {
     if cfg!(debug_assertions) {
         let workspace_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .parent()
@@ -65,14 +72,17 @@ fn spawn_backend(app: &tauri::AppHandle) -> Result<Child, String> {
             ));
         }
 
-        return Command::new(python_exe)
+        let child = Command::new(python_exe)
             .arg("backend_runtime.py")
+            .arg("--native-bridge")
             .current_dir(&workspace_root)
             .env("JAE_AI_PROJECT_ROOT", &workspace_root)
-            .stdout(Stdio::null())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
             .map_err(|err| err.to_string());
+        return native_backend_from_child(child?);
     }
 
     let runtime_root = ensure_app_runtime(app)?;
@@ -84,18 +94,53 @@ fn spawn_backend(app: &tauri::AppHandle) -> Result<Child, String> {
         )
         .map_err(|err| err.to_string())?;
 
-    Command::new(backend_exe)
+    let child = Command::new(backend_exe)
+        .arg("--native-bridge")
         .current_dir(&runtime_root)
         .env("JAE_AI_PROJECT_ROOT", &runtime_root)
-        .stdout(Stdio::null())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|err| err.to_string())
+        .map_err(|err| err.to_string())?;
+    native_backend_from_child(child)
+}
+
+fn native_backend_from_child(mut child: Child) -> Result<NativeBackend, String> {
+    let stdin = child.stdin.take().ok_or_else(|| String::from("backend stdin unavailable"))?;
+    let stdout = child.stdout.take().ok_or_else(|| String::from("backend stdout unavailable"))?;
+    Ok(NativeBackend {
+        child,
+        stdin,
+        stdout: BufReader::new(stdout),
+    })
+}
+
+#[tauri::command]
+fn native_request(request: serde_json::Value, state: tauri::State<'_, BackendState>) -> Result<serde_json::Value, String> {
+    let mut guard = state.0.lock().map_err(|_| String::from("backend state lock poisoned"))?;
+    let backend = guard.as_mut().ok_or_else(|| String::from("native backend is unavailable"))?;
+    serde_json::to_writer(&mut backend.stdin, &request).map_err(|err| err.to_string())?;
+    backend.stdin.write_all(b"\n").map_err(|err| err.to_string())?;
+    backend.stdin.flush().map_err(|err| err.to_string())?;
+
+    let mut response = String::new();
+    backend.stdout.read_line(&mut response).map_err(|err| err.to_string())?;
+    let response: serde_json::Value = serde_json::from_str(&response).map_err(|err| err.to_string())?;
+    if response.get("ok").and_then(serde_json::Value::as_bool) == Some(true) {
+        return response.get("data").cloned().ok_or_else(|| String::from("native response was empty"));
+    }
+    Err(response
+        .get("error")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("native request failed")
+        .to_string())
 }
 
 fn main() {
     tauri::Builder::default()
         .manage(BackendState(Mutex::new(None)))
+        .invoke_handler(tauri::generate_handler![native_request])
         .setup(|app| {
             let child = spawn_backend(app.handle())?;
             let state = app.state::<BackendState>();
@@ -114,9 +159,9 @@ fn main() {
                     child
                 };
 
-                if let Some(mut child) = maybe_child {
-                    let _ = child.kill();
-                    let _ = child.wait();
+                if let Some(mut backend) = maybe_child {
+                    let _ = backend.child.kill();
+                    let _ = backend.child.wait();
                 }
             }
         })

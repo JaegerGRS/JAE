@@ -44,13 +44,10 @@ export function SupportersPage() {
         {!loading && !error && data && (
           <>
             <p className="muted">{data.description}</p>
-            <p>
-              Support link: <a className="inline-link" href={data.support_url} target="_blank" rel="noreferrer">{data.support_url}</a>
-            </p>
             {data.members.length === 0 ? (
               <div className="supporters-empty">
-                <h4>No public supporters yet</h4>
-                <p className="muted">Add GitHub usernames for Ko-fi supporters in config/supporters.json and they will appear here with their GitHub profile.</p>
+                <h4>Supporter links are disabled</h4>
+                <p className="muted">JAE does not load remote supporter profiles in local-only mode.</p>
               </div>
             ) : (
               <div className="supporters-grid">
@@ -62,7 +59,6 @@ export function SupportersPage() {
                       <p className="muted">@{member.github_username}</p>
                       {member.tier ? <p className="supporter-meta">Tier: {member.tier}</p> : null}
                       {member.note ? <p className="supporter-meta">{member.note}</p> : null}
-                      <a className="inline-link" href={member.github_url} target="_blank" rel="noreferrer">View GitHub</a>
                     </div>
                   </article>
                 ))}

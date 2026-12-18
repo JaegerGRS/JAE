@@ -21,15 +21,19 @@ interface SpeechRecognitionEvent extends Event {
 	results: SpeechRecognitionResultList;
 }
 
+interface SpeechRecognitionErrorEvent extends Event {
+	error: string;
+}
+
 interface SpeechRecognition extends EventTarget {
 	continuous: boolean;
 	interimResults: boolean;
 	lang: string;
 	onstart: (() => void) | null;
 	onend: (() => void) | null;
-	onerror: ((event: Event) => void) | null;
+	onerror: ((event: SpeechRecognitionErrorEvent) => void) | null;
 	onresult: ((event: SpeechRecognitionEvent) => void) | null;
-	start(): void;
+	start(audioTrack?: MediaStreamTrack): void;
 	stop(): void;
 }
 

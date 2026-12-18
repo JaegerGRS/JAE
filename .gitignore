@@ -24,6 +24,12 @@ frontend/*.tsbuildinfo
 config/device.local.yaml
 config/user.local.yaml
 
+# License signing keys and minted licenses (owner only)
+secrets/
+
+# Runtime state
+config/storage.json
+
 # Runtime data
 data/*
 !data/.gitkeep

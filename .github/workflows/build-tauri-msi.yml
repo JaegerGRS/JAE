@@ -6,6 +6,9 @@ on:
     tags:
       - "v*"
 
+permissions:
+  contents: write
+
 jobs:
   build-windows-msi:
     runs-on: windows-latest
@@ -28,6 +31,17 @@ jobs:
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Verify release version matches VERSION
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $tagVersion = $env:GITHUB_REF_NAME -replace '^v', ''
+          $fileVersion = (Get-Content VERSION -Raw).Trim()
+          if ($tagVersion -ne $fileVersion) {
+            Write-Error "Tag version ($tagVersion) does not match VERSION file ($fileVersion). Update VERSION and re-tag."
+          }
+          Write-Host "Release version verified: $tagVersion"
+
       - name: Install backend dependencies
         shell: pwsh
         run: |
@@ -39,9 +53,38 @@ jobs:
         working-directory: frontend
         run: npm ci
 
+      - name: Run backend tests
+        shell: pwsh
+        run: .\.venv\Scripts\python.exe -m pytest
+
       - name: Build Tauri MSI
         working-directory: frontend
         run: npm run tauri:build
+
+      - name: Extract release notes from changelog
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME -replace '^v', ''
+          $content = Get-Content CHANGELOG.md -Raw
+          $pattern = "(?s)## $([regex]::Escape($version)) - .*?(?=\r?\n## |\z)"
+          if ($content -match $pattern) {
+            $notes = $Matches[0].Trim()
+            Set-Content -Path release-notes.md -Value $notes
+            Write-Host "Extracted release notes for $version"
+          } else {
+            Write-Warning "No changelog section found for $version; using default notes."
+            Set-Content -Path release-notes.md -Value "JAE $version release."
+          }
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: JAE ${{ github.ref_name }}
+          body_path: release-notes.md
+          files: frontend/src-tauri/target/release/bundle/msi/*.msi
+          fail_on_unmatched_files: true
 
       - name: Upload MSI artifacts
         uses: actions/upload-artifact@v4

@@ -2,11 +2,11 @@ import { useEffect } from "react";
 import { Route, Routes } from "react-router-dom";
 import { AgentsPage } from "./pages/AgentsPage";
 import { Sidebar } from "./components/Sidebar";
-import { TopBar } from "./components/TopBar";
 import { BackupPage } from "./pages/BackupPage";
 import { ChatPage } from "./pages/ChatPage";
 import { ConversationsPage } from "./pages/ConversationsPage";
 import { FilesPage } from "./pages/FilesPage";
+import { LicensePage } from "./pages/LicensePage";
 import { LogsPage } from "./pages/LogsPage";
 import { MemoryPage } from "./pages/MemoryPage";
 import { ModelsPage } from "./pages/ModelsPage";
@@ -40,11 +40,11 @@ export default function App() {
     <div className="app-shell">
       <Sidebar />
       <main className="main">
-        <TopBar />
         <div className="content">
           <Routes>
             <Route path="/" element={<ChatPage />} />
             <Route path="/conversations" element={<ConversationsPage />} />
+            <Route path="/conversations/:conversationId" element={<ChatPage />} />
             <Route path="/memory" element={<MemoryPage />} />
             <Route path="/system" element={<SystemPage />} />
             <Route path="/models" element={<ModelsPage />} />
@@ -57,6 +57,7 @@ export default function App() {
             <Route path="/updates" element={<UpdatesPage />} />
             <Route path="/logs" element={<LogsPage />} />
             <Route path="/security" element={<SecurityPage />} />
+            <Route path="/license" element={<LicensePage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/supporters" element={<SupportersPage />} />
           </Routes>

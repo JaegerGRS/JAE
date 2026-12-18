@@ -16,6 +16,7 @@ export type UiSettings = {
   customCss: string;
   voiceEnabled: boolean;
   voiceWakePhraseEnabled: boolean;
+  voiceInputDeviceId: string;
 };
 
 const DEFAULT_UI_SETTINGS: UiSettings = {
@@ -24,12 +25,13 @@ const DEFAULT_UI_SETTINGS: UiSettings = {
   defaultTaskType: "GENERAL",
   preferredModelId: "auto",
   filesLocalOnly: true,
-  internetResearchEnabled: true,
+  internetResearchEnabled: false,
   freeModelAccess: true,
   themeMode: "dark",
   customCss: "",
   voiceEnabled: true,
-  voiceWakePhraseEnabled: true,
+  voiceWakePhraseEnabled: false,
+  voiceInputDeviceId: "",
 };
 
 function readStoredSettings(): UiSettings {
@@ -43,6 +45,7 @@ function readStoredSettings(): UiSettings {
       ...DEFAULT_UI_SETTINGS,
       ...parsed,
       freeModelAccess: true,
+      voiceEnabled: true,
     };
   } catch {
     return DEFAULT_UI_SETTINGS;
@@ -81,7 +84,7 @@ export function useUiSettings() {
 
   const updateSettings = useCallback((patch: Partial<UiSettings>) => {
     const current = readStoredSettings();
-    const next = { ...current, ...patch, freeModelAccess: true };
+    const next = { ...current, ...patch, freeModelAccess: true, voiceEnabled: true };
     writeStoredSettings(next);
     setSettings(next);
   }, []);

@@ -15,7 +15,7 @@ async def get_settings(config=Depends(get_config)) -> ApiResponse:
             "app_name": config.app_name,
             "environment": config.environment,
             "node_id": config.node_id,
-            "bind_localhost_only": config.bind_localhost_only,
+            "native_only": True,
             "inference_provider": config.inference.provider,
             "openai_base_url": config.inference.openai_base_url,
         }

@@ -34,6 +34,7 @@ def test_supporters_endpoint() -> None:
     body = response.json()
     assert body["ok"] is True
     assert body["data"]["source"] == "Ko-fi GitHub Supporters"
+    assert body["data"]["support_url"] == "https://ko-fi.com/Jaethetech"
     assert "members" in body["data"]
 
 

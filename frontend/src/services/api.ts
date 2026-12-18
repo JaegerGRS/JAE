@@ -1,314 +1,223 @@
+import { invoke } from "@tauri-apps/api/core";
 import type { ApiResponse, ChatMessage, ModelRecommendations, StorageStatus, SupportersResponse, TaskType } from "../types/api";
 
-const configuredApiBase = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
-const API_BASE = (configuredApiBase && configuredApiBase.length > 0 ? configuredApiBase : "http://127.0.0.1:8000/api/v1").replace(/\/+$/, "");
+export type ResearchSource = {
+  title: string;
+  url: string;
+};
 
-async function getErrorMessage(res: Response, fallback: string): Promise<string> {
-  try {
-    const payload = (await res.json()) as { detail?: string; error?: string; message?: string };
-    return payload.detail || payload.error || payload.message || fallback;
-  } catch {
-    return fallback;
-  }
+async function nativeRequest<T>(method: string, path: string, payload?: unknown): Promise<ApiResponse<T>> {
+  return invoke<ApiResponse<T>>("native_request", { request: { method, path, payload } });
 }
 
 export async function getHealth() {
-  const res = await fetch(`${API_BASE}/health`);
-  return (await res.json()) as ApiResponse<Record<string, unknown>>;
+  return nativeRequest<Record<string, unknown>>("GET", "/api/v1/health");
 }
 
 export async function getSystem() {
-  const res = await fetch(`${API_BASE}/system`);
-  return (await res.json()) as ApiResponse<Record<string, unknown>>;
+  return nativeRequest<Record<string, unknown>>("GET", "/api/v1/system");
 }
 
 export async function getVersion() {
-  const res = await fetch(`${API_BASE}/version`);
-  return (await res.json()) as ApiResponse<Record<string, unknown>>;
+  return nativeRequest<Record<string, unknown>>("GET", "/api/v1/version");
 }
 
 export async function getConversations() {
-  const res = await fetch(`${API_BASE}/conversations`);
-  return (await res.json()) as ApiResponse<Record<string, unknown>>;
+  return nativeRequest<Record<string, unknown>>("GET", "/api/v1/conversations");
+}
+
+export async function getConversation(conversationId: number) {
+  return nativeRequest<{
+    conversation: { id: number; title: string; created_at: string; updated_at: string };
+    messages: Array<{ id: number; role: string; content: string; model_id?: string | null; created_at: string }>;
+  }>("GET", `/api/v1/conversations/${conversationId}`);
 }
 
 export async function getMemorySummary() {
-  const res = await fetch(`${API_BASE}/memory`);
-  return (await res.json()) as ApiResponse<Record<string, unknown>>;
+  return nativeRequest<Record<string, unknown>>("GET", "/api/v1/memory");
 }
 
 export async function getNodes() {
-  const res = await fetch(`${API_BASE}/nodes`);
-  return (await res.json()) as ApiResponse<Record<string, unknown>>;
+  return nativeRequest<Record<string, unknown>>("GET", "/api/v1/nodes");
 }
 
 export async function getTools() {
-  const res = await fetch(`${API_BASE}/tools`);
-  return (await res.json()) as ApiResponse<Record<string, unknown>>;
+  return nativeRequest<Record<string, unknown>>("GET", "/api/v1/tools");
 }
 
 export async function getSkills() {
-  const res = await fetch(`${API_BASE}/skills`);
-  return (await res.json()) as ApiResponse<Record<string, unknown>>;
+  return nativeRequest<Record<string, unknown>>("GET", "/api/v1/skills");
 }
 
 export async function getAgents() {
-  const res = await fetch(`${API_BASE}/agents`);
-  return (await res.json()) as ApiResponse<Record<string, unknown>>;
+  return nativeRequest<Record<string, unknown>>("GET", "/api/v1/agents");
 }
 
 export async function getFiles() {
-  const res = await fetch(`${API_BASE}/files`);
-  return (await res.json()) as ApiResponse<Record<string, unknown>>;
+  return nativeRequest<Record<string, unknown>>("GET", "/api/v1/files");
 }
 
 export async function getSupporters() {
-  const res = await fetch(`${API_BASE}/supporters`);
-  return (await res.json()) as ApiResponse<SupportersResponse>;
+  return nativeRequest<SupportersResponse>("GET", "/api/v1/supporters");
 }
 
 export async function getStorageStatus() {
-  const res = await fetch(`${API_BASE}/storage`);
-  return (await res.json()) as ApiResponse<StorageStatus>;
+  return nativeRequest<StorageStatus>("GET", "/api/v1/storage");
 }
 
 export async function useAutoStorage() {
-  const res = await fetch(`${API_BASE}/storage/auto`, { method: "POST" });
-  return (await res.json()) as ApiResponse<StorageStatus>;
+  return nativeRequest<StorageStatus>("POST", "/api/v1/storage/auto");
 }
 
 export async function useLocalStorage() {
-  const res = await fetch(`${API_BASE}/storage/local`, { method: "POST" });
-  return (await res.json()) as ApiResponse<StorageStatus>;
+  return nativeRequest<StorageStatus>("POST", "/api/v1/storage/local");
 }
 
 export async function usePortableStorage(drivePath: string) {
-  const res = await fetch(`${API_BASE}/storage/portable`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ drive_path: drivePath }),
-  });
-  return (await res.json()) as ApiResponse<StorageStatus>;
+  return nativeRequest<StorageStatus>("POST", "/api/v1/storage/portable", { drive_path: drivePath });
 }
 
 export async function getUpdates() {
-  const res = await fetch(`${API_BASE}/updates`);
-  return (await res.json()) as ApiResponse<Record<string, unknown>>;
+  return nativeRequest<Record<string, unknown>>("GET", "/api/v1/updates");
 }
 
 export async function getLogs() {
-  const res = await fetch(`${API_BASE}/logs`);
-  return (await res.json()) as ApiResponse<Record<string, unknown>>;
+  return nativeRequest<Record<string, unknown>>("GET", "/api/v1/logs");
 }
 
 export async function getSecurity() {
-  const res = await fetch(`${API_BASE}/security`);
-  return (await res.json()) as ApiResponse<Record<string, unknown>>;
+  return nativeRequest<Record<string, unknown>>("GET", "/api/v1/security");
+}
+
+export type LicenseStatusData = {
+  state: string;
+  tier: string;
+  owner: string;
+  license_id: string;
+  features: string[];
+  locked_features: string[];
+  message: string;
+  activation_available: boolean;
+};
+
+export async function getLicense() {
+  return nativeRequest<LicenseStatusData>("GET", "/api/v1/license");
+}
+
+export async function activateLicense(licenseKey: string) {
+  return nativeRequest<LicenseStatusData>("POST", "/api/v1/license/activate", { license_key: licenseKey });
+}
+
+export async function deactivateLicense() {
+  return nativeRequest<LicenseStatusData>("POST", "/api/v1/license/deactivate");
 }
 
 export async function getModels() {
-  const res = await fetch(`${API_BASE}/models`);
-  return (await res.json()) as ApiResponse<{ models: unknown[] }>;
+  return nativeRequest<{ models: unknown[] }>("GET", "/api/v1/models");
 }
 
 export async function getModelRecommendations(taskType: TaskType) {
-  const res = await fetch(`${API_BASE}/models/recommendations?task_type=${encodeURIComponent(taskType)}`);
-  return (await res.json()) as ApiResponse<ModelRecommendations>;
+  return nativeRequest<ModelRecommendations>("GET", `/api/v1/models/recommendations?task_type=${encodeURIComponent(taskType)}`);
 }
 
+export type ModelDownloadJob = {
+  job_id: string;
+  model_id: string;
+  status: string;
+  downloaded_bytes: number;
+  total_bytes: number;
+  progress: number;
+  error: string;
+};
+
+export type ModelStorageStatus = {
+  directory: string;
+  installed_count: number;
+  total_bytes: number;
+};
+
+export type ModelStatusResponse = {
+  models: unknown[];
+  storage: ModelStorageStatus;
+  jobs: ModelDownloadJob[];
+};
+
 export async function getModelStatus() {
-  const res = await fetch(`${API_BASE}/models/status`);
-  return (await res.json()) as ApiResponse<{ models: unknown[] }>;
+  return nativeRequest<ModelStatusResponse>("GET", "/api/v1/models/status");
 }
 
 export async function listModelDownloadJobs() {
-  const res = await fetch(`${API_BASE}/models/downloads`);
-  return (await res.json()) as ApiResponse<{ jobs: unknown[] }>;
+  return nativeRequest<{ jobs: ModelDownloadJob[] }>("GET", "/api/v1/models/downloads");
 }
 
 export async function startModelDownload(modelId: string) {
-  const res = await fetch(`${API_BASE}/models/download`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ model_id: modelId }),
-  });
-  return (await res.json()) as ApiResponse<{ job: Record<string, unknown> }>;
+  return nativeRequest<{ job: ModelDownloadJob }>("POST", "/api/v1/models/download", { model_id: modelId });
 }
 
 export async function getModelDownloadJob(jobId: string) {
-  const res = await fetch(`${API_BASE}/models/download/${jobId}`);
-  return (await res.json()) as ApiResponse<{ job: Record<string, unknown> }>;
+  return nativeRequest<{ job: ModelDownloadJob }>("GET", `/api/v1/models/download/${jobId}`);
 }
 
 export async function cancelModelDownloadJob(jobId: string) {
-  const res = await fetch(`${API_BASE}/models/download/${jobId}/cancel`, { method: "POST" });
-  return (await res.json()) as ApiResponse<{ job: Record<string, unknown> }>;
+  return nativeRequest<{ job: ModelDownloadJob }>("POST", `/api/v1/models/download/${jobId}/cancel`);
 }
 
 export async function deleteModel(modelId: string) {
-  const res = await fetch(`${API_BASE}/models/${modelId}`, { method: "DELETE" });
-  return (await res.json()) as ApiResponse<Record<string, unknown>>;
+  return nativeRequest<Record<string, unknown>>("DELETE", `/api/v1/models/${modelId}`);
 }
 
 export async function getSettings() {
-  const res = await fetch(`${API_BASE}/settings`);
-  return (await res.json()) as ApiResponse<Record<string, unknown>>;
+  return nativeRequest<Record<string, unknown>>("GET", "/api/v1/settings");
 }
 
 export async function listBackups() {
-  const res = await fetch(`${API_BASE}/backups`);
-  return (await res.json()) as ApiResponse<{ backups: Array<Record<string, unknown>> }>;
+  return nativeRequest<{ backups: Array<Record<string, unknown>> }>("GET", "/api/v1/backups");
 }
 
 export async function createBackup(backupName?: string) {
-  const res = await fetch(`${API_BASE}/backups/create`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ backup_name: backupName ?? null }),
-  });
-  return (await res.json()) as ApiResponse<Record<string, unknown>>;
+  return nativeRequest<Record<string, unknown>>("POST", "/api/v1/backups/create", { backup_name: backupName ?? null });
 }
 
 export async function verifyBackup(backupName: string) {
-  const res = await fetch(`${API_BASE}/backups/verify`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ backup_name: backupName }),
-  });
-  return (await res.json()) as ApiResponse<Record<string, unknown>>;
+  return nativeRequest<Record<string, unknown>>("POST", "/api/v1/backups/verify", { backup_name: backupName });
 }
 
 export async function preflightBackupRestore(backupName: string) {
-  const res = await fetch(`${API_BASE}/backups/preflight`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ backup_name: backupName }),
-  });
-  return (await res.json()) as ApiResponse<Record<string, unknown>>;
+  return nativeRequest<Record<string, unknown>>("POST", "/api/v1/backups/preflight", { backup_name: backupName });
 }
 
 export async function restoreBackup(backupName: string, expectedPlanHash?: string) {
-  const res = await fetch(`${API_BASE}/backups/restore`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ backup_name: backupName, expected_plan_hash: expectedPlanHash ?? null }),
-  });
-  return (await res.json()) as ApiResponse<Record<string, unknown>>;
+  return nativeRequest<Record<string, unknown>>("POST", "/api/v1/backups/restore", { backup_name: backupName, expected_plan_hash: expectedPlanHash ?? null });
 }
 
 export async function exportBackup(backupName: string, destinationSubdir?: string) {
-  const res = await fetch(`${API_BASE}/backups/export`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ backup_name: backupName, destination_subdir: destinationSubdir ?? null }),
-  });
-  return (await res.json()) as ApiResponse<Record<string, unknown>>;
+  return nativeRequest<Record<string, unknown>>("POST", "/api/v1/backups/export", { backup_name: backupName, destination_subdir: destinationSubdir ?? null });
 }
 
 export async function createConversation() {
-  const res = await fetch(`${API_BASE}/chat/create`, { method: "POST" });
-  if (!res.ok) {
-    const message = await getErrorMessage(res, `Conversation start failed: ${res.status}`);
-    throw new Error(message);
-  }
-  return (await res.json()) as ApiResponse<{ conversation_id: number }>;
+  return nativeRequest<{ conversation_id: number }>("POST", "/api/v1/chat/create");
 }
 
-export async function chatOnce(payload: { conversation_id?: number; messages: ChatMessage[]; task_type?: string; model_id?: string }) {
-  const res = await fetch(`${API_BASE}/chat`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) {
-    const message = await getErrorMessage(res, `Chat request failed: ${res.status}`);
-    throw new Error(message);
-  }
-  return (await res.json()) as ApiResponse<{ conversation_id: number; model_id: string; response: string }>;
+export async function chatOnce(payload: { conversation_id?: number; messages: ChatMessage[]; task_type?: string; model_id?: string; internet_research?: boolean }) {
+  return nativeRequest<{ conversation_id: number; model_id: string; response: string; sources: ResearchSource[] }>("POST", "/api/v1/chat", payload);
 }
 
 export function streamChat(
-  payload: { conversation_id?: number; messages: ChatMessage[]; task_type?: string; model_id?: string },
+  payload: { conversation_id?: number; messages: ChatMessage[]; task_type?: string; model_id?: string; internet_research?: boolean },
   handlers: {
     onToken: (token: string) => void;
-    onDone: (doneData: { conversation_id: number; model_id: string }) => void;
+    onDone: (doneData: { conversation_id: number; model_id: string; sources: ResearchSource[] }) => void;
     onError: (error: string) => void;
   }
 ) {
-  const controller = new AbortController();
-  const timeoutMs = 30000;
-  let timeoutHandle = window.setTimeout(() => controller.abort(), timeoutMs);
-
-  const resetTimeout = () => {
-    window.clearTimeout(timeoutHandle);
-    timeoutHandle = window.setTimeout(() => controller.abort(), timeoutMs);
-  };
-
-  fetch(`${API_BASE}/chat/stream`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    signal: controller.signal,
-    body: JSON.stringify(payload),
-  })
-    .then(async (res) => {
-      if (!res.ok || !res.body) {
-        window.clearTimeout(timeoutHandle);
-        const message = await getErrorMessage(res, `Streaming failed: ${res.status}`);
-        handlers.onError(message);
-        return;
-      }
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      let doneReceived = false;
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) {
-          break;
-        }
-        resetTimeout();
-        buffer += decoder.decode(value, { stream: true });
-        const events = buffer.split("\n\n");
-        buffer = events.pop() ?? "";
-
-        for (const evt of events) {
-          const lines = evt.split("\n");
-          const eventName = lines.find((l) => l.startsWith("event:"))?.replace("event:", "").trim();
-          const data = lines.find((l) => l.startsWith("data:"))?.replace("data:", "").trim();
-          if (!eventName || !data) {
-            continue;
-          }
-          if (eventName === "token") {
-            const parsed = JSON.parse(data) as { token: string };
-            handlers.onToken(parsed.token);
-          }
-          if (eventName === "done") {
-            const parsed = JSON.parse(data) as { conversation_id: number; model_id: string };
-            doneReceived = true;
-            window.clearTimeout(timeoutHandle);
-            handlers.onDone(parsed);
-          }
-          if (eventName === "error") {
-            const parsed = JSON.parse(data) as { error?: string };
-            window.clearTimeout(timeoutHandle);
-            handlers.onError(parsed.error || "Streaming failed");
-            return;
-          }
-        }
-      }
-
-      if (!doneReceived) {
-        window.clearTimeout(timeoutHandle);
-        handlers.onError("Stream ended unexpectedly");
-      }
+  void chatOnce(payload)
+    .then((response) => {
+      handlers.onToken(response.data.response);
+      handlers.onDone({
+        conversation_id: response.data.conversation_id,
+        model_id: response.data.model_id,
+        sources: response.data.sources || [],
+      });
     })
-    .catch((err: Error) => {
-      window.clearTimeout(timeoutHandle);
-      if (err.name === "AbortError") {
-        handlers.onError("Stream timed out");
-        return;
-      }
-      handlers.onError(err.message);
-    });
+    .catch((error: Error) => handlers.onError(error.message));
 }

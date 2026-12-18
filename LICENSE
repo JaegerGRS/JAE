@@ -1,0 +1,23 @@
+JAE — PROPRIETARY LICENSE
+
+Copyright (c) 2026 JaegerGRS. All rights reserved.
+
+JAE (Jaeger Adaptive Engine) is proprietary software. It is not
+open-source software, and no rights are granted to use, copy, modify,
+merge, publish, distribute, sublicense, or sell copies of the software
+except as expressly stated in the JAE End User License Agreement
+(EULA.txt) shipped with the application.
+
+Installing or using JAE constitutes acceptance of the JAE End User
+License Agreement (EULA.txt), which is the sole license governing use
+of the software.
+
+The application bundles and downloads third-party model weights (for
+example Qwen, Phi, Mistral, TinyLlama, DeepSeek, and Nomic models) that
+remain subject to their own upstream licenses. Model downloads are
+disabled by default and are performed from the upstream providers
+directly.
+
+Third-party open-source components (Tauri, React, Vite, FastAPI, and
+other dependencies) remain the property of their respective authors
+and are distributed under their own licenses.

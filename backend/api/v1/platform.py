@@ -3,15 +3,16 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from backend.api.dependencies import get_config, get_database_session, get_hardware_detector, get_storage_service
+from backend.api.dependencies import get_config, get_database_session, get_hardware_detector, get_license_service, get_storage_service
 from backend.core.paths import get_project_root
 from backend.core.schemas import ApiResponse
-from backend.database.models import Conversation, MemoryEntry
+from backend.licensing.service import LicenseService
+from backend.database.models import Conversation, MemoryEntry, Message
 
 router = APIRouter(tags=["platform"])
 PROJECT_ROOT = get_project_root()
@@ -57,6 +58,42 @@ def list_conversations(db: Session = Depends(get_database_session)) -> ApiRespon
     )
 
 
+@router.get("/conversations/{conversation_id}", response_model=ApiResponse)
+def get_conversation(conversation_id: int, db: Session = Depends(get_database_session)) -> ApiResponse:
+    conversation = (
+        db.query(Conversation)
+        .filter(Conversation.id == conversation_id, Conversation.deleted.is_(False))
+        .first()
+    )
+    if conversation is None:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+
+    messages = (
+        db.query(Message)
+        .filter(Message.conversation_id == conversation_id)
+        .order_by(Message.created_at.asc(), Message.id.asc())
+        .all()
+    )
+    return ApiResponse(
+        data={
+            "conversation": {
+                "id": conversation.id,
+                "title": conversation.title,
+                "created_at": conversation.created_at.isoformat(),
+                "updated_at": conversation.updated_at.isoformat(),
+            },
+            "messages": [
+                {
+                    "id": message.id,
+                    "role": message.role,
+                    "content": message.content,
+                    "model_id": message.model_id,
+                    "created_at": message.created_at.isoformat(),
+                }
+                for message in messages
+            ],
+        }
+    )
 @router.get("/memory", response_model=ApiResponse)
 def memory_summary(db: Session = Depends(get_database_session)) -> ApiResponse:
     total = db.query(func.count(MemoryEntry.id)).scalar() or 0
@@ -161,7 +198,9 @@ def use_local_storage(storage_service=Depends(get_storage_service)) -> ApiRespon
 
 
 @router.post("/storage/portable", response_model=ApiResponse)
-def use_portable_storage(request: PortableStorageRequest, storage_service=Depends(get_storage_service)) -> ApiResponse:
+def use_portable_storage(request: PortableStorageRequest, storage_service=Depends(get_storage_service), license_service: LicenseService = Depends(get_license_service)) -> ApiResponse:
+    if not license_service.has_feature("portable_storage"):
+        raise HTTPException(status_code=402, detail="Portable USB storage is a JAE Pro feature. Activate JAE Pro on the License page to carry your chats on a removable drive.")
     return ApiResponse(
         data=storage_service.move_to_portable(request.drive_path),
         message="Chats copied to portable USB storage. Restart to finish switching.",
@@ -169,44 +208,33 @@ def use_portable_storage(request: PortableStorageRequest, storage_service=Depend
 
 
 @router.get("/supporters", response_model=ApiResponse)
-def list_supporters(config=Depends(get_config)) -> ApiResponse:
-    supporters_path = (PROJECT_ROOT / "config" / "supporters.json").resolve()
-    if not supporters_path.exists():
-        return ApiResponse(
-            data={
-                "source": "Ko-fi GitHub Supporters",
-                "support_url": "https://ko-fi.com/Jaethetech",
-                "description": "Public supporter registry is not configured yet.",
-                "members": [],
-            }
-        )
+def list_supporters(config=Depends(get_config), license_service: LicenseService = Depends(get_license_service)) -> ApiResponse:
+    supporters_path = PROJECT_ROOT / "config" / "supporters.json"
+    members: list[dict] = []
+    support_url = ""
+    source = "Local-only mode"
+    description = "Supporter links and remote profile images are disabled while JAE is in local-only mode."
+    try:
+        import json as _json
 
-    payload = json.loads(supporters_path.read_text(encoding="utf-8"))
-    raw_members = payload.get("members", [])
-    members = []
-    for item in raw_members:
-        username = str(item.get("github_username", "")).strip()
-        if not username:
-            continue
-        members.append(
-            {
-                "github_username": username,
-                "display_name": item.get("display_name") or username,
-                "tier": item.get("tier") or "Supporter",
-                "note": item.get("note") or "Ko-fi GitHub supporter",
-                "github_url": f"https://github.com/{username}",
-                "avatar_url": f"https://github.com/{username}.png",
-            }
-        )
-
+        raw = _json.loads(supporters_path.read_text(encoding="utf-8"))
+        support_url = str(raw.get("support_url", ""))
+        description = str(raw.get("description", description))
+        source = str(raw.get("source", source))
+        members = list(raw.get("members", []))
+    except (OSError, ValueError):
+        pass
+    if not license_service.has_feature("supporter_badge"):
+        members = [
+            member
+            for member in members
+            if isinstance(member, dict) and member.get("tier", "").lower() in {"free", "all"}
+        ]
     return ApiResponse(
         data={
-            "source": payload.get("source", "Ko-fi GitHub Supporters"),
-            "support_url": payload.get("support_url", "https://ko-fi.com/Jaethetech"),
-            "description": payload.get(
-                "description",
-                "Public supporter registry for Ko-fi members who connected GitHub.",
-            ),
+            "source": source,
+            "support_url": support_url,
+            "description": description,
             "members": members,
         }
     )
@@ -218,28 +246,9 @@ async def updates_status(config=Depends(get_config)) -> ApiResponse:
         data={
             "current_version": config.version,
             "channel": "stable",
-            "auto_update_policy": "AUTO_CHECK_HOURLY",
-            "auto_update_reference": "GitHub release channel + local scheduled sync task",
-            "auto_updates": [
-                {
-                    "name": "Auto Updates: Hourly Health Check",
-                    "description": "Runs every hour in GitHub Actions to validate backend tests and frontend build health.",
-                    "reference": ".github/workflows/hourly-health-check.yml",
-                    "status": "ACTIVE",
-                },
-                {
-                    "name": "Auto Updates: Pull Validate Push",
-                    "description": "Pulls latest main, runs tests/build, and pushes only validated updates.",
-                    "reference": "scripts/sync-validate-push.ps1",
-                    "status": "ACTIVE",
-                },
-                {
-                    "name": "Auto Updates: Tauri MSI Release Build",
-                    "description": "Builds native Windows MSI installers from GitHub for desktop releases.",
-                    "reference": ".github/workflows/build-tauri-msi.yml",
-                    "status": "ACTIVE",
-                },
-            ],
+            "auto_update_policy": "DISABLED_LOCAL_ONLY",
+            "auto_update_reference": "Manual native installer updates only",
+            "auto_updates": [],
             "update_available": False,
         }
     )
@@ -264,7 +273,7 @@ def list_logs(config=Depends(get_config)) -> ApiResponse:
 async def security_status(config=Depends(get_config)) -> ApiResponse:
     return ApiResponse(
         data={
-            "localhost_only": config.bind_localhost_only,
+            "localhost_only": True,
             "auth_mode": "DISABLED_LOCAL_ONLY",
             "backup_encryption": config.backup.enabled,
             "notes": "Authentication and role policies are scheduled for next milestone.",

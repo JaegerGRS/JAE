@@ -1,19 +1,22 @@
 import { FormEvent, KeyboardEvent, useRef, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 import {
   chatOnce,
   createConversation,
   getHealth,
+  getConversation,
   getModelRecommendations,
   getModels,
   getModelStatus,
   getSystem,
   streamChat,
 } from "../services/api";
-import type { ChatMessage, ModelInfo } from "../types/api";
+import type { ResearchSource } from "../services/api";
+import type { ChatMessage, ModelInfo, TaskType } from "../types/api";
 import { useEffect } from "react";
 import { useUiSettings } from "../lib/uiSettings";
 
-type UiMessage = ChatMessage & { id: string };
+type UiMessage = ChatMessage & { id: string; sources?: ResearchSource[] };
 type VoiceMode = "wake" | "direct" | null;
 
 type SystemSnapshot = {
@@ -24,15 +27,49 @@ type SystemSnapshot = {
 };
 
 const QUICK_PROMPTS = [
-  "Help me set up the best local model for coding.",
-  "Summarize this file and suggest next edits.",
-  "Brainstorm product ideas for my app.",
-  "Explain this error and propose a fix.",
-  "Design an implementation plan for this feature.",
-  "Compare two model options for my hardware.",
+  "Write a clear message from my rough notes.",
+  "Plan my week with a realistic task schedule.",
+  "Summarize this file in plain language.",
+  "Generate image ideas and prompts for this concept.",
+  "Analyze this document and list key actions.",
+  "Compare model options for my device and use case.",
+];
+
+const EVERYONE_FLOWS = [
+  {
+    title: "Write Better",
+    description: "Draft messages, posts, and documents with the right tone.",
+    prompt: "Help me draft a clear and friendly message from these notes:",
+  },
+  {
+    title: "Analyze Files",
+    description: "Break down PDFs, notes, and text files into useful summaries.",
+    prompt: "Analyze this file and give me a simple summary and next steps:",
+  },
+  {
+    title: "Image Ideas",
+    description: "Generate creative image concepts and prompt recipes.",
+    prompt: "Create 10 image generation prompts for this idea:",
+  },
+  {
+    title: "Research",
+    description: "Scan online information and return concise findings.",
+    prompt: "Research this topic and give me a beginner-friendly breakdown:",
+  },
+];
+
+const TASK_PROFILES: Array<{ value: TaskType; label: string; description: string }> = [
+  { value: "GENERAL", label: "Everyday Help", description: "Writing, planning, and regular AI help." },
+  { value: "FAST", label: "Quick Replies", description: "Short answers and faster turnaround." },
+  { value: "REASONING", label: "Deep Thinking", description: "Harder logic, analysis, and step-by-step reasoning." },
+  { value: "CODING", label: "Code Assistant", description: "Programming help, debugging, and technical tasks." },
+  { value: "VISION", label: "Images & Visual", description: "Image understanding and visual interpretation." },
+  { value: "EMBEDDING", label: "Search & Retrieval", description: "Knowledge lookup and document retrieval tasks." },
 ];
 
 export function ChatPage() {
+  const navigate = useNavigate();
+  const { conversationId: conversationParam } = useParams<{ conversationId: string }>();
   const [conversationId, setConversationId] = useState<number | undefined>(undefined);
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<UiMessage[]>([]);
@@ -52,13 +89,17 @@ export function ChatPage() {
   const [suggestedModelNames, setSuggestedModelNames] = useState<string[]>([]);
   const [voiceSupported, setVoiceSupported] = useState(false);
   const [voiceListening, setVoiceListening] = useState(false);
-  const [voiceStatus, setVoiceStatus] = useState("Voice ready when enabled.");
+  const [voiceStatus, setVoiceStatus] = useState("Please select a microphone in Settings to use voice.");
   const logRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const recognitionRef = useRef<SpeechRecognition | null>(null);
+  const voiceStreamRef = useRef<MediaStream | null>(null);
   const voiceModeRef = useRef<VoiceMode>(null);
   const shouldResumeWakeRef = useRef(false);
-  const { settings } = useUiSettings();
+  const shouldResumeDirectRef = useRef(false);
+  const voiceSessionRef = useRef(0);
+  const { settings, updateSettings } = useUiSettings();
+  const activeTaskProfile = TASK_PROFILES.find((profile) => profile.value === settings.defaultTaskType);
 
   function getSpeechRecognitionCtor(): SpeechRecognitionConstructor | null {
     if (typeof window === "undefined") {
@@ -68,7 +109,9 @@ export function ChatPage() {
   }
 
   function stopVoiceListening(manual = true) {
+    voiceSessionRef.current += 1;
     shouldResumeWakeRef.current = false;
+    shouldResumeDirectRef.current = false;
     if (manual) {
       voiceModeRef.current = null;
     }
@@ -77,14 +120,44 @@ export function ChatPage() {
       recognition.stop();
       recognitionRef.current = null;
     }
+    voiceStreamRef.current?.getTracks().forEach((track) => track.stop());
+    voiceStreamRef.current = null;
     setVoiceListening(false);
   }
 
-  function startVoiceListening(mode: Exclude<VoiceMode, null>) {
+  async function startVoiceListening(mode: Exclude<VoiceMode, null>) {
+    const sessionId = voiceSessionRef.current + 1;
+    voiceSessionRef.current = sessionId;
     const SpeechRecognitionCtor = getSpeechRecognitionCtor();
     if (!SpeechRecognitionCtor || !settings.voiceEnabled) {
       setVoiceStatus("Voice input is unavailable on this device.");
       return;
+    }
+
+    if (!settings.voiceInputDeviceId) {
+      setVoiceStatus("Pick a microphone in Settings before using voice.");
+      return;
+    }
+
+    if (settings.voiceInputDeviceId && !navigator.mediaDevices?.getUserMedia) {
+      setVoiceStatus("Microphone selection is unavailable on this device.");
+      return;
+    }
+
+    let selectedStream: MediaStream | null = null;
+    if (settings.voiceInputDeviceId) {
+      try {
+        selectedStream = await navigator.mediaDevices.getUserMedia({
+          audio: { deviceId: { exact: settings.voiceInputDeviceId } },
+        });
+      } catch {
+        setVoiceStatus("The selected microphone is unavailable. Choose another microphone in Settings.");
+        return;
+      }
+      if (sessionId !== voiceSessionRef.current) {
+        selectedStream.getTracks().forEach((track) => track.stop());
+        return;
+      }
     }
 
     const existing = recognitionRef.current;
@@ -92,15 +165,22 @@ export function ChatPage() {
       shouldResumeWakeRef.current = false;
       existing.stop();
     }
+    voiceStreamRef.current?.getTracks().forEach((track) => track.stop());
+    voiceStreamRef.current = selectedStream;
 
     const recognition = new SpeechRecognitionCtor();
     recognition.lang = "en-US";
     recognition.interimResults = mode === "direct";
-    recognition.continuous = mode === "wake";
+    recognition.continuous = true;
     voiceModeRef.current = mode;
     shouldResumeWakeRef.current = mode === "wake";
+    shouldResumeDirectRef.current = mode === "direct";
 
     recognition.onstart = () => {
+      if (sessionId !== voiceSessionRef.current) {
+        recognition.stop();
+        return;
+      }
       setVoiceListening(true);
       setVoiceStatus(mode === "wake" ? 'Listening for “Hi Jae”…' : "Listening for your voice...");
     };
@@ -124,7 +204,7 @@ export function ChatPage() {
             if (afterWake) {
               setInput((prev) => `${prev}${prev ? " " : ""}${afterWake}`.trim());
             }
-            window.setTimeout(() => startVoiceListening("direct"), 120);
+            window.setTimeout(() => void startVoiceListening("direct"), 120);
             return;
           }
           continue;
@@ -143,18 +223,39 @@ export function ChatPage() {
       }
     };
 
-    recognition.onerror = () => {
+    recognition.onerror = (event) => {
+      if (sessionId !== voiceSessionRef.current) {
+        return;
+      }
+      if (event.error === "no-speech") {
+        setVoiceStatus("Listening for your voice...");
+        return;
+      }
       setVoiceStatus("Voice input hit an issue. Try the button again.");
       setVoiceListening(false);
       recognitionRef.current = null;
+      shouldResumeWakeRef.current = false;
+      shouldResumeDirectRef.current = false;
+      voiceStreamRef.current?.getTracks().forEach((track) => track.stop());
+      voiceStreamRef.current = null;
     };
 
     recognition.onend = () => {
+      if (sessionId !== voiceSessionRef.current) {
+        return;
+      }
       const shouldResumeWake = shouldResumeWakeRef.current && settings.voiceEnabled && settings.voiceWakePhraseEnabled && chatReady;
+      const shouldResumeDirect = shouldResumeDirectRef.current && settings.voiceEnabled && chatReady;
       setVoiceListening(false);
       recognitionRef.current = null;
+      voiceStreamRef.current?.getTracks().forEach((track) => track.stop());
+      voiceStreamRef.current = null;
       if (shouldResumeWake) {
-        window.setTimeout(() => startVoiceListening("wake"), 250);
+        window.setTimeout(() => void startVoiceListening("wake"), 250);
+        return;
+      }
+      if (shouldResumeDirect) {
+        window.setTimeout(() => void startVoiceListening("direct"), 250);
         return;
       }
       if (voiceModeRef.current === "direct") {
@@ -168,7 +269,21 @@ export function ChatPage() {
     };
 
     recognitionRef.current = recognition;
-    recognition.start();
+    const selectedTrack = selectedStream?.getAudioTracks()[0];
+    try {
+      recognition.start(selectedTrack);
+    } catch {
+      voiceStreamRef.current?.getTracks().forEach((track) => track.stop());
+      voiceStreamRef.current = null;
+      try {
+        recognition.start();
+      } catch {
+        if (sessionId === voiceSessionRef.current) {
+          recognitionRef.current = null;
+          setVoiceStatus("Voice input could not start. Check microphone permission and try again.");
+        }
+      }
+    }
   }
 
   useEffect(() => {
@@ -269,6 +384,44 @@ export function ChatPage() {
   }, [settings.preferredModelId]);
 
   useEffect(() => {
+    if (!conversationParam) {
+      return;
+    }
+
+    const id = Number(conversationParam);
+    if (!Number.isInteger(id) || id <= 0) {
+      setVoiceStatus("That conversation could not be opened.");
+      return;
+    }
+
+    let cancelled = false;
+    getConversation(id)
+      .then((response) => {
+        if (cancelled) {
+          return;
+        }
+        setConversationId(response.data.conversation.id);
+        setMessages(
+          response.data.messages.map((message) => ({
+            id: String(message.id),
+            role: message.role,
+            content: message.content,
+          }))
+        );
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setMessages([]);
+          setVoiceStatus("That conversation could not be opened.");
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [conversationParam]);
+
+  useEffect(() => {
     const log = logRef.current;
     if (!log) {
       return;
@@ -278,7 +431,7 @@ export function ChatPage() {
 
   useEffect(() => {
     if (!voiceSupported) {
-      setVoiceStatus("Voice input is unavailable on this device.");
+      setVoiceStatus("Please select a microphone in Settings to use voice.");
       return;
     }
 
@@ -288,14 +441,15 @@ export function ChatPage() {
       return;
     }
 
-    if (!chatReady || streaming) {
+    if (!settings.voiceInputDeviceId) {
       stopVoiceListening(false);
-      setVoiceStatus(chatReady ? "Voice waits until streaming is finished." : readinessMessage);
+      setVoiceStatus("Pick a microphone in Settings before using voice.");
       return;
     }
 
-    if (settings.voiceWakePhraseEnabled && voiceModeRef.current !== "wake" && !voiceListening) {
-      startVoiceListening("wake");
+    if (!chatReady || streaming) {
+      stopVoiceListening(false);
+      setVoiceStatus(chatReady ? "Voice waits until the response is finished." : readinessMessage);
       return;
     }
 
@@ -343,6 +497,7 @@ export function ChatPage() {
           messages: payloadMessages,
           task_type: settings.defaultTaskType,
           model_id: selectedModelId !== "auto" ? selectedModelId : undefined,
+          internet_research: settings.internetResearchEnabled,
         },
         {
           onToken(token) {
@@ -352,6 +507,13 @@ export function ChatPage() {
           },
           onDone(done) {
             setConversationId(done.conversation_id);
+            if (done.sources.length) {
+              setMessages((previous) =>
+                previous.map((message) =>
+                  message.id === assistantMessageId ? { ...message, sources: done.sources } : message
+                )
+              );
+            }
             setStreaming(false);
           },
           onError() {
@@ -360,11 +522,14 @@ export function ChatPage() {
               messages: payloadMessages,
               task_type: settings.defaultTaskType,
               model_id: selectedModelId !== "auto" ? selectedModelId : undefined,
+              internet_research: settings.internetResearchEnabled,
             })
               .then((res) => {
                 const reply = res.data.response || "";
                 setMessages((prev) =>
-                  prev.map((m) => (m.id === assistantMessageId ? { ...m, content: reply } : m))
+                  prev.map((m) =>
+                    m.id === assistantMessageId ? { ...m, content: reply, sources: res.data.sources || [] } : m
+                  )
                 );
                 setConversationId(res.data.conversation_id);
               })
@@ -412,7 +577,14 @@ export function ChatPage() {
       setVoiceStatus("Voice dictation stopped.");
       return;
     }
-    startVoiceListening("direct");
+    void startVoiceListening(settings.voiceWakePhraseEnabled ? "wake" : "direct");
+  }
+
+  function startNewConversation() {
+    stopVoiceListening();
+    setConversationId(undefined);
+    setInput("");
+    setMessages([]);
   }
 
   const capabilityNotes: string[] = [];
@@ -422,74 +594,89 @@ export function ChatPage() {
     capabilityNotes.push("File access mode is not limited to local-only");
   }
   if (settings.internetResearchEnabled) {
-    capabilityNotes.push("JAE can browse and scan the internet for information");
+    capabilityNotes.push("Internet research is enabled for this prompt");
   } else {
-    capabilityNotes.push("Internet browsing and scanning is currently disabled");
+    capabilityNotes.push("Internet research is disabled");
   }
   if (settings.freeModelAccess) {
     capabilityNotes.push("Selected AI models are open and free to use with no API keys required");
   }
 
   const noModelsReady = localModelIds.length === 0;
+  const emptyChatMessage = noModelsReady
+    ? "No local model is installed yet. Open Models to download one and start your first chat."
+    : "Conversation output appears here once you send a prompt.";
 
   return (
-    <section className="page chat-page">
-      <div className="chat-studio-grid">
-        <div className="panel chat-studio-main">
-          <p className="chat-kicker">Your Hardware. Your Models. Your AI.</p>
-          <h3 className="chat-hero-title">Powerful AI. Right at Home.</h3>
-          <p className="muted chat-hero-copy">
-            JAE runs as a private Tauri desktop app and routes your requests to the best local model for the current task.
-          </p>
-          <div className="chat-quick-row">
-            {QUICK_PROMPTS.map((prompt) => (
+    <section className="chat-page chat-workspace">
+      <header className="conversation-header">
+        <div>
+          <p className="conversation-eyebrow">JAE</p>
+          <h3>{conversationId ? "Conversation" : "New conversation"}</h3>
+        </div>
+        <button type="button" className="new-chat-button" onClick={startNewConversation} disabled={streaming}>
+          New chat
+        </button>
+      </header>
+
+      <div className={`conversation-scroll${messages.length === 0 ? " conversation-empty" : ""}`} ref={logRef}>
+        {messages.length === 0 ? (
+          <div className="chat-welcome">
+            <p className="conversation-eyebrow">Private local AI</p>
+            <h1>How can JAE help?</h1>
+            <p>Write, plan, analyze, and research from one focused local workspace.</p>
+            {noModelsReady ? (
+              <div className="chat-empty-actions">
+                <button type="button" className="chat-link-button" onClick={() => navigate("/models")}>Open Models</button>
+                <button type="button" className="chat-link-button" onClick={() => navigate("/settings")}>Open Settings</button>
+              </div>
+            ) : (
+              <div className="prompt-grid">
+            {EVERYONE_FLOWS.map((flow) => (
               <button
-                key={prompt}
+                key={flow.title}
                 type="button"
-                className="quick-prompt"
+                className="everyday-flow-card"
                 onClick={() => {
-                  setInput(prompt);
+                  setInput(flow.prompt);
+                  if (flow.title === "Research") {
+                    updateSettings({ internetResearchEnabled: true });
+                  }
                   inputRef.current?.focus();
                 }}
                 disabled={!chatReady || streaming}
               >
-                {prompt}
+                <strong>{flow.title}</strong>
+                <span>{flow.description}</span>
               </button>
             ))}
+              </div>
+            )}
           </div>
-          <form className="chat-form" onSubmit={onSubmit}>
-            {settings.showChatModelPicker && (
-              <>
-                <label className="muted">
-                  Model
-                  <select
-                    value={selectedModelId}
-                    onChange={(e) => setSelectedModelId(e.target.value)}
-                    style={{ marginLeft: "8px", marginBottom: "8px" }}
-                  >
-                    <option value="auto">Auto (recommended for this device)</option>
-                    {models
-                      .filter((m) => localModelIds.includes(m.id))
-                      .map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.name} ({m.id})
-                        </option>
-                      ))}
-                  </select>
-                </label>
-                {localModelIds.length === 0 && (
-                  <p className="muted chat-hint" style={{ margin: "0 0 8px" }}>
-                    No local models installed yet. Open Models and download one or more to enable manual switching.
-                  </p>
-                )}
-              </>
-            )}
-            {!settings.showChatModelPicker && (
-              <p className="muted chat-hint" style={{ margin: "0 0 8px" }}>
-                Model and task behavior are managed in Settings.
-              </p>
-            )}
-            <textarea
+        ) : (
+          <div className="message-thread">
+            {messages.map((m) => (
+              <article key={m.id} className={`msg ${m.role}`}>
+                <strong>{m.role === "user" ? "You" : "JAE"}</strong>
+                <p>{m.content || (m.role === "assistant" && streaming ? "Thinking..." : "")}</p>
+                {m.sources?.length ? (
+                  <ol className="research-sources">
+                    {m.sources.map((source) => (
+                      <li key={source.url}>
+                        <a href={source.url} target="_blank" rel="noreferrer">{source.title || source.url}</a>
+                      </li>
+                    ))}
+                  </ol>
+                ) : null}
+              </article>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <form className="chat-form" onSubmit={onSubmit}>
+        <div className="composer-shell">
+          <textarea
               className="chat-input"
               ref={inputRef}
               value={input}
@@ -499,72 +686,52 @@ export function ChatPage() {
               rows={3}
               disabled={!chatReady || streaming}
             />
-            <div className="chat-actions">
+            <div className="composer-footer">
+              <div className="composer-options">
+                <label className="research-toggle">
+                  <input
+                    type="checkbox"
+                    checked={settings.internetResearchEnabled}
+                    onChange={(event) => updateSettings({ internetResearchEnabled: event.target.checked })}
+                    disabled={streaming}
+                  />
+                  <span>Research</span>
+                </label>
+                <select
+                  aria-label="Task profile"
+                  value={settings.defaultTaskType}
+                  onChange={(event) => updateSettings({ defaultTaskType: event.target.value as TaskType })}
+                  disabled={streaming}
+                >
+                  {TASK_PROFILES.map((profile) => <option key={profile.value} value={profile.value}>{profile.label}</option>)}
+                </select>
+                {settings.showChatModelPicker && (
+                  <select aria-label="Model" value={selectedModelId} onChange={(event) => setSelectedModelId(event.target.value)} disabled={streaming}>
+                    <option value="auto">Auto model</option>
+                    {models.filter((model) => localModelIds.includes(model.id)).map((model) => (
+                      <option key={model.id} value={model.id}>{model.name}</option>
+                    ))}
+                  </select>
+                )}
+              </div>
+              <div className="chat-actions">
               <button
                 className={`voice-button${voiceModeRef.current === "direct" ? " voice-button-live" : ""}`}
                 type="button"
                 onClick={onVoiceButtonClick}
-                disabled={!voiceSupported || !settings.voiceEnabled || !chatReady || streaming}
+                disabled={!voiceSupported || !chatReady || streaming || noModelsReady}
               >
                 {voiceModeRef.current === "direct" ? "Stop Voice" : "Voice"}
               </button>
               <button className="chat-send" type="submit" disabled={!chatReady || streaming}>
-                {streaming ? "Streaming..." : "Send"}
+                {streaming ? "Generating..." : "Send"}
               </button>
+              </div>
             </div>
-            <p className="muted chat-hint voice-status" style={{ margin: 0 }}>
-              {voiceStatus}
-            </p>
-            <p className="muted chat-hint" style={{ margin: 0 }}>
-              {capabilityNotes.join(". ") + "."}
-            </p>
-          </form>
         </div>
-
-        <aside className="panel chat-side-panel">
-          <div className="side-card">
-            <div className="side-card-head">
-              <h4>Your System</h4>
-              <span className={`runtime-dot${chatReady ? " runtime-dot-on" : ""}`}>{chatReady ? "Ready" : "Offline"}</span>
-            </div>
-            <p><strong>CPU</strong> {systemSnapshot.cpu}</p>
-            <p><strong>GPU</strong> {systemSnapshot.gpu}</p>
-            <p><strong>RAM</strong> {systemSnapshot.ram}</p>
-            <p className="muted">Runtime: {systemSnapshot.ready ? "Healthy local inference" : readinessMessage}</p>
-          </div>
-
-          <div className="side-card">
-            <div className="side-card-head">
-              <h4>Model Suggestions</h4>
-              <span className="muted">{settings.defaultTaskType}</span>
-            </div>
-            {recommendedModelId ? <p className="muted">Recommended: {recommendedModelId}</p> : <p className="muted">Recommendation unavailable.</p>}
-            <div className="suggestion-list">
-              {suggestedModelNames.length > 0 ? (
-                suggestedModelNames.map((name) => (
-                  <span key={name} className="suggestion-pill">{name}</span>
-                ))
-              ) : (
-                <span className="suggestion-pill suggestion-pill-muted">No compatible models detected</span>
-              )}
-            </div>
-            {noModelsReady && <p className="muted">Install at least one local model in Models to start chatting.</p>}
-          </div>
-        </aside>
-      </div>
-
-      <div className="panel chat-log" ref={logRef}>
-        {messages.length === 0 ? (
-          <p className="muted">{chatReady ? "Conversation output will appear here once you send a prompt." : readinessMessage}</p>
-        ) : (
-          messages.map((m) => (
-            <article key={m.id} className={`msg ${m.role}`}>
-              <strong>{m.role}</strong>
-              <p>{m.content || (m.role === "assistant" && streaming ? "..." : "")}</p>
-            </article>
-          ))
-        )}
-      </div>
+        <p className="muted chat-hint voice-status">{voiceStatus}</p>
+        <p className="muted chat-hint">{capabilityNotes.join(". ") + "."}</p>
+      </form>
     </section>
   );
 }
